@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tabu: Kral Sürümü</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        /* --- CSS BAŞLANGICI --- */
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --blue: #3b82f6;
+            --red: #ef4444;
+            --green: #22c55e;
+            --yellow: #f59e0b;
+            --gold: #ffd700;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: white;
+            margin: 0; height: 100vh;
+            display: flex; flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Ekran Yönetimi */
+        .screen { display: none; width: 100%; height: 100%; flex-direction: column; padding: 15px; overflow-y: auto; }
+        .screen.active { display: flex; }
+
+        /* Giriş Kutusu */
+        .center-box {
+            margin: auto; background: var(--panel); padding: 30px; border-radius: 20px;
+            width: 100%; max-width: 350px; text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+        }
+        input {
+            width: 100%; padding: 15px; border-radius: 12px; border: 2px solid #334155;
+            background: #0f172a; color: white; text-align: center; font-size: 1.1rem;
+            margin-bottom: 15px; outline: none; transition: 0.3s;
+        }
+        input:focus { border-color: var(--blue); }
+
+        /* Butonlar */
+        .btn {
+            width: 100%; padding: 18px; border: none; border-radius: 15px;
+            font-size: 1.1rem; font-weight: 900; cursor: pointer;
+            transition: transform 0.1s, opacity 0.3s;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-blue { background: var(--blue); color: white; }
+        .btn-green { background: var(--green); color: white; }
+        .btn-gold { background: var(--gold); color: #000; box-shadow: 0 4px 15px rgba(255, 215, 0, 0.3); }
+        
+        /* Disabled Buton */
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(100%); }
+
+        /* Lobi Grid */
+        .lobby-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        
+        .slot {
+            background: #0f172a; border: 2px dashed #475569; border-radius: 12px;
+            height: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            cursor: pointer; position: relative;
+        }
+        .slot small { color: #64748b; font-size: 0.7rem; font-weight: bold; margin-bottom: 5px; }
+        .slot b { font-size: 0.95rem; text-align: center; }
+        
+        /* Slot Doluysa */
+        .slot.taken-a { background: rgba(59, 130, 246, 0.2); border: 2px solid var(--blue); }
+        .slot.taken-b { background: rgba(239, 68, 68, 0.2); border: 2px solid var(--red); }
+
+        /* Yönetici Paneli */
+        .host-panel {
+            background: rgba(255, 215, 0, 0.1); border: 1px solid var(--gold);
+            padding: 15px; border-radius: 15px; margin-bottom: 15px; text-align: center;
+        }
+        .host-badge { background: var(--gold); color: black; padding: 2px 6px; border-radius: 5px; font-size: 0.7rem; font-weight: bold; margin-left: 5px; }
+
+        /* Oyun Alanı */
+        .game-top { display: flex; justify-content: space-between; align-items: center; height: 60px; }
+        .timer { font-size: 3rem; font-weight: 900; color: var(--gold); }
+        
+        .card-area { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px 0; }
+        .card { 
+            background: white; color: black; width: 100%; height: 100%; max-height: 400px;
+            border-radius: 20px; overflow: hidden; display: flex; flex-direction: column;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+        .card-head { background: #333; color: white; padding: 15px; text-align: center; font-size: 1.8rem; font-weight: 900; text-transform: uppercase; }
+        .card-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; }
+        .forbidden { font-size: 1.3rem; font-weight: 700; color: var(--red); border-bottom: 1px solid #eee; width: 80%; text-align: center; padding: 5px; }
+
+        .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; height: 80px; }
+        .ctrl-btn { border: none; border-radius: 15px; font-weight: bold; color: white; font-size: 1.1rem; }
+        
+        /* Modal */
+        .modal { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.95); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:100; }
+        
+    </style>
+</head>
+<body>
+
+    <div id="screen-login" class="screen active">
+        <div class="center-box">
+            <h1 style="color:var(--blue)">TABU PRO</h1>
+            <p style="color:#64748b; margin-bottom:20px;">Lütfen adını gir:</p>
+            <input type="text" id="inp-name" placeholder="Adın (Örn: Arda)">
+            <button class="btn btn-blue" onclick="joinLobby()">GİRİŞ YAP</button>
+            <p id="login-error" style="color:var(--red); font-size:0.8rem; margin-top:10px;"></p>
+        </div>
+    </div>
+
+    <div id="screen-lobby" class="screen">
+        <div class="lobby-header">
+            <h3>LOBİ</h3>
+            <div style="font-size:0.9rem;">Ben: <b id="my-display-name" style="color:var(--blue)">...</b></div>
+        </div>
+
+        <div class="host-panel">
+            <p style="margin:0 0 10px 0; color:#cbd5e1; font-size:0.9rem;">Odayı yönetmek için taca bas:</p>
+            <button id="btn-claim-host" class="btn btn-gold" onclick="claimHost()">
+                👑 YÖNETİCİ OL
+            </button>
+            <p id="host-name-display" style="margin:5px 0 0 0; font-size:0.8rem; color:var(--gold);"></p>
+        </div>
+
+        <div class="lobby-grid">
+            <div class="slot" id="slot-a1" onclick="selectSlot('a1')">
+                <small style="color:var(--blue)">TAKIM A - ANLATAN</small>
+                <b id="txt-a1">BOŞ</b>
+            </div>
+            <div class="slot" id="slot-a2" onclick="selectSlot('a2')">
+                <small style="color:var(--blue)">TAKIM A - ANLAYAN</small>
+                <b id="txt-a2">BOŞ</b>
+            </div>
+            <div class="slot" id="slot-b1" onclick="selectSlot('b1')">
+                <small style="color:var(--red)">TAKIM B - ANLATAN</small>
+                <b id="txt-b1">BOŞ</b>
+            </div>
+            <div class="slot" id="slot-b2" onclick="selectSlot('b2')">
+                <small style="color:var(--red)">TAKIM B - ANLAYAN</small>
+                <b id="txt-b2">BOŞ</b>
+            </div>
+        </div>
+
+        <div style="margin-top: auto;">
+            <p style="text-align:center; font-size:0.8rem; color:#64748b;">Oyunu sadece Yönetici başlatabilir.</p>
+            <button id="btn-start-game" class="btn btn-green" onclick="startGame()" disabled>
+                OYUNU BAŞLAT 🚀
+            </button>
+        </div>
+    </div>
+
+    <div id="screen-game" class="screen">
+        <div class="game-top">
+            <div style="color:var(--blue)">A: <b id="score-a">0</b></div>
+            <div class="timer" id="game-timer">0</div>
+            <div style="color:var(--red)">B: <b id="score-b">0</b></div>
+        </div>
+
+        <div class="card-area" id="card-area">
+            <div class="card">
+                <div class="card-head" id="word-main">...</div>
+                <div class="card-body" id="word-forbidden">
+                    </div>
+            </div>
+        </div>
+
+        <div class="controls" id="game-controls" style="display:none;">
+            <button class="ctrl-btn" style="background:var(--red)" onclick="gameAction('taboo')">YASAK (-1)</button>
+            <button class="ctrl-btn" style="background:var(--yellow)" onclick="gameAction('pass')">PAS (<span id="pass-count">3</span>)</button>
+            <button class="ctrl-btn" style="background:var(--green)" onclick="gameAction('correct')">DOĞRU (+1)</button>
+        </div>
+        
+        <div id="wait-message" style="text-align:center; margin-top:20px; color:#64748b;">
+            </div>
+    </div>
+
+    <div id="screen-summary" class="modal">
+        <h1 style="color:var(--gold)">TUR BİTTİ!</h1>
+        <div style="display:flex; gap:30px; margin:20px; font-size:1.5rem;">
+            <div style="color:var(--blue)">A: <b id="end-a">0</b></div>
+            <div style="color:var(--red)">B: <b id="end-b">0</b></div>
+        </div>
+        <button id="btn-next-round" class="btn btn-blue" style="width:200px; display:none;" onclick="nextRound()">SONRAKİ TUR >></button>
+        <p id="msg-wait-host" style="color:#94a3b8; display:none;">Yönetici bekleniyor...</p>
+    </div>
+
+    <script>
+        // --- 1. AYARLAR ---
+        const firebaseConfig = {
+            // LÜTFEN KENDİ API KEY'İNİ BURAYA YAPIŞTIR
+            apiKey: "AIzaSyCELrPAUkqbj_aDTzDhR8mt-PHGdQ1eHg8",
+            authDomain: "aile-tabu-ded9c.firebaseapp.com",
+            databaseURL: "https://aile-tabu-ded9c-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "aile-tabu-ded9c",
+            storageBucket: "aile-tabu-ded9c.appspot.com",
+            messagingSenderId: "46940723954",
+            appId: "1:46940723954:web:8f800c92409545f5158e6b"
+        };
+
+        const WORDS = [
+            {w:"Buzdolabı", f:["Soğuk", "Mutfak", "Yiyecek", "Saklamak", "Beyaz Eşya"]},
+            {w:"YouTube", f:["Video", "İzlemek", "Abone", "Kanal", "İnternet"]},
+            {w:"Hamburger", f:["Köfte", "Ekmek", "Fast Food", "Patates", "Yemek"]},
+            {w:"Klavye", f:["Bilgisayar", "Tuş", "Yazı", "Mouse", "Q Harfi"]},
+            {w:"Gözlük", f:["Göz", "Çerçeve", "Cam", "Görmek", "Numaralı"]}
+        ];
+
+        // --- 2. BAŞLATMA ---
+        try {
+            firebase.initializeApp(firebaseConfig);
+        } catch (e) {
+            alert("Firebase Hatası: " + e.message);
+        }
+        
+        const db = firebase.database();
+        
+        // Kullanıcı ID oluştur (Her tarayıcı için benzersiz)
+        let myId = localStorage.getItem('tabu_uid');
+        if (!myId) {
+            myId = 'u_' + Math.random().toString(36).substr(2, 9);
+            localStorage.setItem('tabu_uid', myId);
+        }
+        let myName = "";
+        let amIHost = false;
+        let timerInterval = null;
+
+        // --- 3. TEMEL FONKSİYONLAR ---
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(el => {
+                el.classList.remove('active');
+                if(el.classList.contains('modal')) el.style.display = 'none';
+            });
+            const target = document.getElementById(id);
+            if(target.classList.contains('modal')) target.style.display = 'flex';
+            else target.classList.add('active');
+        }
+
+        // Lobiye Katıl
+        window.joinLobby = function() {
+            const val = document.getElementById('inp-name').value.trim();
+            if(!val) {
+                document.getElementById('login-error').innerText = "Lütfen bir isim yaz.";
+                return;
+            }
+            myName = val;
+            document.getElementById('my-display-name').innerText = myName;
+            
+            // Firebase'e oyuncu bilgisini yaz (Hata yakalama ekledim)
+            db.ref('room/players/' + myId).set({ name: myName })
+                .then(() => {
+                    showScreen('screen-lobby');
+                })
+                .catch(err => {
+                    alert("Giriş Hatası: " + err.message + "\nLütfen 'Rules' ayarlarını kontrol et.");
+                });
+        };
+
+        // KRAL (HOST) OLMA BUTONU
+        window.claimHost = function() {
+            const hostRef = db.ref('room/host');
+            hostRef.transaction((currentHost) => {
+                // Eğer host yoksa veya host benim ID'mse, bana ver
+                if (currentHost === null) {
+                    return myId;
+                } else {
+                    return; // Abort
+                }
+            }, (error, committed, snapshot) => {
+                if (error) {
+                    alert("Hata: " + error.message);
+                } else if (!committed) {
+                    alert("Başka biri zaten Yönetici!");
+                } else {
+                    // Başarılı
+                    alert("Artık Yönetici Sensin! 👑");
+                }
+            });
+        };
+
+        // SLOT SEÇİMİ (TAKIM/ROL)
+        window.selectSlot = function(slotId) {
+            const slotRef = db.ref('room/slots/' + slotId);
+            
+            // Önce üzerine tıklayınca geri bildirim verelim
+            document.getElementById('slot-' + slotId).style.opacity = "0.5";
+
+            slotRef.transaction((currentData) => {
+                if (currentData === null) {
+                    // Boşsa otur
+                    return { name: myName, id: myId };
+                } else if (currentData.id === myId) {
+                    // Zaten bendeysem kalk (İsteğe bağlı)
+                    return null; 
+                } else {
+                    // Doluysa dokunma
+                    return; 
+                }
+            }, (error, committed, snapshot) => {
+                document.getElementById('slot-' + slotId).style.opacity = "1";
+                if (error) {
+                    alert("Seçim Hatası: " + error.message);
+                } else if (!committed) {
+                    alert("Bu koltuk dolu!");
+                }
+            });
+        };
+
+        // OYUNU BAŞLAT (Sadece Host)
+        window.startGame = function() {
+            if(!amIHost) return;
+            
+            // Oyunu sıfırla ve başlat
+            db.ref('room/gameState').set({
+                status: 'playing',
+                activeTeam: 'A', // İlk A başlar
+                timer: 90, // 90 Saniye
+                cardIndex: Math.floor(Math.random() * WORDS.length),
+                scoreA: 0,
+                scoreB: 0,
+                passLeft: 3,
+                timestamp: Date.now() // Senkronizasyon için
+            });
+        };
+
+        window.nextRound = function() {
+             if(!amIHost) return;
+             // Yeni tur için durumu güncelle
+             // Aktif takımı değiştir, süreyi resetle
+             db.ref('room/gameState').once('value').then(snap => {
+                 const s = snap.val();
+                 const nextTeam = s.activeTeam === 'A' ? 'B' : 'A';
+                 
+                 db.ref('room/gameState').update({
+                     status: 'playing',
+                     activeTeam: nextTeam,
+                     timer: 90,
+                     passLeft: 3,
+                     cardIndex: Math.floor(Math.random() * WORDS.length),
+                     timestamp: Date.now()
+                 });
+             });
+        };
+
+        // OYUN AKSİYONLARI (Doğru/Yanlış/Pas)
+        window.gameAction = function(type) {
+            const stateRef = db.ref('room/gameState');
+            
+            stateRef.transaction(state => {
+                if (!state) return state;
+                
+                if (type === 'correct') {
+                    if (state.activeTeam === 'A') state.scoreA++; else state.scoreB++;
+                    state.cardIndex = Math.floor(Math.random() * WORDS.length);
+                } 
+                else if (type === 'taboo') {
+                    if (state.activeTeam === 'A') state.scoreA--; else state.scoreB--;
+                    state.cardIndex = Math.floor(Math.random() * WORDS.length);
+                } 
+                else if (type === 'pass') {
+                    if (state.passLeft > 0) {
+                        state.passLeft--;
+                        state.cardIndex = Math.floor(Math.random() * WORDS.length);
+                    }
+                }
+                return state;
+            });
+        };
+
+        // --- 4. DİNLEYİCİLER (FIREBASE LISTENER) ---
+        
+        // HOST DURUMUNU İZLE
+        db.ref('room/host').on('value', snap => {
+            const hostId = snap.val();
+            const btnClaim = document.getElementById('btn-claim-host');
+            const btnStart = document.getElementById('btn-start-game');
+            const hostDisplay = document.getElementById('host-name-display');
+            
+            amIHost = (hostId === myId);
+
+            if (hostId) {
+                // Biri host olmuş
+                btnClaim.disabled = true;
+                btnClaim.innerText = "YÖNETİCİ MEVCUT";
+                btnClaim.style.background = "#333";
+                
+                if (amIHost) {
+                    btnStart.disabled = false; // Ben hostsam başlatabilirim
+                    hostDisplay.innerText = "YÖNETİCİ SENSİN";
+                } else {
+                    btnStart.disabled = true;
+                    hostDisplay.innerText = "Yönetici oyunu başlatacak...";
+                }
+            } else {
+                // Host yok, alabilirsin
+                btnClaim.disabled = false;
+                btnClaim.innerText = "👑 YÖNETİCİ OL";
+                btnClaim.style.background = "var(--gold)";
+                btnStart.disabled = true;
+                hostDisplay.innerText = "";
+            }
+        });
+
+        // SLOTLARI İZLE (Görsel Güncelleme)
+        db.ref('room/slots').on('value', snap => {
+            const slots = snap.val() || {};
+            
+            ['a1','a2','b1','b2'].forEach(key => {
+                const el = document.getElementById('slot-' + key);
+                const txt = document.getElementById('txt-' + key);
+                
+                // Temizle
+                el.classList.remove('taken-a', 'taken-b');
+                
+                if (slots[key]) {
+                    txt.innerText = slots[key].name;
+                    if(key.includes('a')) el.classList.add('taken-a');
+                    else el.classList.add('taken-b');
+                } else {
+                    txt.innerText = "BOŞ";
+                }
+            });
+        });
+
+        // OYUN DURUMUNU İZLE (BEYİN)
+        db.ref('room/gameState').on('value', async snap => {
+            const state = snap.val();
+            if (!state) return;
+
+            // 1. ÖZET EKRANI
+            if (state.status === 'summary') {
+                showScreen('screen-summary');
+                document.getElementById('end-a').innerText = state.scoreA;
+                document.getElementById('end-b').innerText = state.scoreB;
+                
+                if(amIHost) {
+                    document.getElementById('btn-next-round').style.display = "block";
+                    document.getElementById('msg-wait-host').style.display = "none";
+                } else {
+                    document.getElementById('btn-next-round').style.display = "none";
+                    document.getElementById('msg-wait-host').style.display = "block";
+                }
+                return;
+            }
+
+            // 2. OYUN EKRANI
+            if (state.status === 'playing') {
+                showScreen('screen-game');
+                
+                // Skorlar
+                document.getElementById('score-a').innerText = state.scoreA;
+                document.getElementById('score-b').innerText = state.scoreB;
+                document.getElementById('pass-count').innerText = state.passLeft;
+
+                // Kart
+                const w = WORDS[state.cardIndex];
+                document.getElementById('word-main').innerText = w.w;
+                document.getElementById('word-forbidden').innerHTML = w.f.map(x => `<div class="forbidden">${x}</div>`).join('');
+                
+                // Zamanlayıcı (Host yönetir)
+                if(amIHost) {
+                    // Basit sayaç, her saniye DB'yi günceller
+                    // Daha gelişmişi: Client-side tahmin ama bu yeterli
+                    if(!timerInterval) {
+                         timerInterval = setInterval(() => {
+                             db.ref('room/gameState/timer').transaction(t => {
+                                 if(t <= 0) return 0;
+                                 return t - 1;
+                             });
+                         }, 1000);
+                    }
+                }
+                
+                // Zamanı göster
+                document.getElementById('game-timer').innerText = state.timer;
+                if(state.timer <= 0) {
+                     if(amIHost && timerInterval) {
+                         clearInterval(timerInterval);
+                         timerInterval = null;
+                         db.ref('room/gameState/status').set('summary');
+                     }
+                }
+
+                // EKRAN AYARLARI (KİM NE GÖRECEK?)
+                // Önce slot verilerini çek
+                const slotsSnap = await db.ref('room/slots').get();
+                const slots = slotsSnap.val() || {};
+                
+                let myRole = 'spectator';
+                
+                // Rolümü bul
+                if (slots['a1']?.id === myId) myRole = (state.activeTeam === 'A') ? 'teller' : 'spectator';
+                else if (slots['a2']?.id === myId) myRole = (state.activeTeam === 'A') ? 'guesser' : 'spectator';
+                else if (slots['b1']?.id === myId) myRole = (state.activeTeam === 'B') ? 'teller' : 'spectator';
+                else if (slots['b2']?.id === myId) myRole = (state.activeTeam === 'B') ? 'guesser' : 'spectator';
+
+                const cardArea = document.getElementById('card-area');
+                const controls = document.getElementById('game-controls');
+                const waitMsg = document.getElementById('wait-message');
+
+                if (myRole === 'teller') {
+                    // ANLATAN: Kartı görür, butonları görür
+                    cardArea.style.display = 'flex';
+                    controls.style.display = 'grid';
+                    waitMsg.innerText = "";
+                    
+                    // Renklendirme
+                    document.querySelector('.card-head').style.background = (state.activeTeam === 'A' ? "var(--blue)" : "var(--red)");
+
+                } else if (myRole === 'guesser') {
+                    // ANLAYAN: Kartı görmez
+                    cardArea.style.display = 'none';
+                    controls.style.display = 'none';
+                    waitMsg.innerText = "DİNLE! Takım arkadaşın anlatıyor...";
+                    waitMsg.style.fontSize = "1.5rem";
+                    waitMsg.style.fontWeight = "bold";
+
+                } else {
+                    // RAKİP/İZLEYİCİ: Kartı görür (kontrol etmek için), butonları görmez
+                    cardArea.style.display = 'flex';
+                    controls.style.display = 'none';
+                    waitMsg.innerText = "RAKİP TAKIM OYNUYOR (Hata yaparlarsa uyar!)";
+                    
+                    document.querySelector('.card-head').style.background = "#334155"; // Nötr renk
+                }
+            }
+        });
+
+    </script>
+</body>
+</html>
